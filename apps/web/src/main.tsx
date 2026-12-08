@@ -3,7 +3,8 @@ import {createRoot} from 'react-dom/client';
 import {Headphones,Compass,Radio,FolderInput,Search,FlaskConical,ArrowUpRight,Play,Pause,SkipBack,SkipForward,Volume2,ShieldCheck,Check,LoaderCircle,ChevronRight,Music2,AlertCircle,Download,RotateCcw,ListMusic,X} from 'lucide-react';
 import {SourceClient} from '../../../packages/source-runtime/src/client';
 import {player,type PlaybackOrder,type QueueEntry} from '../../../packages/player/src/engine';
-import {sha256,type Source} from '../../../packages/core/src/index';
+import {sha256,type Source,type Track} from '../../../packages/core/src/index';
+import {pilotCredit,pilotRecording,pilotSourceId} from '../../../packages/core/src/pilot-track';
 import {testTracks,type TestTrack} from '../../../packages/core/src/test-tracks';
 import {PlaylistImport} from './playlist-import';
 import {MusicSearch} from './music-search';
@@ -45,17 +46,19 @@ function App(){
  useEffect(()=>{engine.setVolume(volume);savePreference('volume',String(volume))},[volume]);
  useEffect(()=>{engine.setOrder(order);savePreference('order',order)},[order]);
  const source=sources.find(s=>s.id==='poc-owned');
- const labSources=sources.filter(s=>s.enabled&&s.supportedPlatforms.includes('local')&&s.supportedActions.includes('musicUrl'));
+ const pilotSource=sources.find(s=>s.id===pilotSourceId&&s.enabled);
+ const labSources=sources.filter(s=>s.id!==pilotSourceId&&s.enabled&&s.supportedPlatforms.includes('local')&&s.supportedActions.includes('musicUrl'));
  const labSource=labSources.find(s=>s.id===labSourceId);
  const labTracks=labSource?.id==='poc-owned'?testTracks:testTracks.slice(0,1);
  const labTrack=labTracks.find(track=>track.id===labTrackId)??testTracks[0];
  async function withClient<T>(fn:(c:SourceClient)=>Promise<T>){const client=new SourceClient();clients.current.add(client);try{return await fn(client)}finally{client.dispose();clients.current.delete(client)}}
- async function resolveTone(selectedSource:Source,track:TestTrack,mode:PlaybackMode,signal:AbortSignal){return withClient(async client=>{
+ async function resolveAudio(selectedSource:Source,musicInfo:object,mode:PlaybackMode,signal:AbortSignal){return withClient(async client=>{
+  signal.throwIfAborted();
   signal.addEventListener('abort',()=>client.dispose(),{once:true});
   const response=await fetch(selectedSource.scriptUrl,{signal});
   if(!response.ok)throw new Error('无法加载音源脚本');
   await client.load(await response.text(),selectedSource);
-  const resolved=await client.request({source:'local',action:'musicUrl',info:{type:null,musicInfo:{endpoint:`${location.origin}${track.resolvePath}`}}});
+  const resolved=await client.request({source:'local',action:'musicUrl',info:{type:null,musicInfo}});
   return (await api('/api/playback/session',{sourceId:selectedSource.id,url:resolved,mode},signal)).url;
  })}
  function queueEntry(selectedSource:Source,track:TestTrack,mode:PlaybackMode):QueueEntry{
@@ -63,11 +66,22 @@ function App(){
    id:`${selectedSource.id}:${track.id}:${mode}`,
    title:`${track.title} · 测试旋律`,
    artist:`${selectedSource.name} · ${mode.toUpperCase()}`,
-   resolve:signal=>resolveTone(selectedSource,track,mode,signal),
+   resolve:signal=>resolveAudio(selectedSource,{endpoint:location.origin+track.resolvePath},mode,signal),
   };
  }
  function playSource(selectedSource:Source,track:TestTrack,mode:PlaybackMode){
   const entry=queueEntry(selectedSource,track,mode);
+  setError('');
+  engine.enqueue(entry);
+  void engine.playQueued(entry.id);
+ }
+ function playPilot(track:Track){
+  const isrc=pilotRecording(track);
+  if(!pilotSource||!isrc)return;
+  const entry:QueueEntry={
+   id:`${pilotSourceId}:${isrc}`,title:pilotCredit.title,artist:pilotCredit.artist,
+   resolve:signal=>resolveAudio(pilotSource,{isrc},'proxy',signal),
+  };
   setError('');
   engine.enqueue(entry);
   void engine.playQueued(entry.id);
@@ -98,8 +112,8 @@ function App(){
   setRunning(false);
  }
  const passed=results.filter(r=>r.status==='passed').length;
- return <div className="app-shell"><aside className="sidebar"><button className="brand" onClick={()=>setPage('overview')}><span className="brand-mark"><Headphones size={21}/></span><span>Serverless<span className="brand-sub">MUSIC</span></span></button><div className="nav-caption">工作空间</div><nav>{([{id:'overview',label:'概览',icon:Compass},{id:'sources',label:'音源实验室',icon:Radio},{id:'search',label:'音乐搜索',icon:Search},{id:'import',label:'歌单导入',icon:FolderInput},{id:'evidence',label:'验证记录',icon:FlaskConical}] as const).map(item=><button key={item.id} className={`nav-item ${page===item.id?'active':''}`} onClick={()=>setPage(item.id)}><item.icon size={18}/>{item.label}{item.id==='evidence'&&results.length>0&&<span className="nav-count">{results.length}</span>}</button>)}</nav><div className="sidebar-bottom"><div className="secure"><ShieldCheck size={17}/><span>{identity}</span><span className="status-dot"/></div><p>Phase 2 · 元数据与歌单<br/>音源、歌单与播放器独立运行</p></div></aside>
- <div className="workspace"><header><div className="breadcrumb">工作空间 <ChevronRight size={13}/> {({overview:'概览',sources:'音源实验室',search:'音乐搜索',import:'歌单导入',evidence:'验证记录'})[page]}</div><div className="header-right"><span className="build-tag">PHASE 2</span><button className="avatar" title="当前验证身份">S</button></div></header><main>
+ return <div className="app-shell"><aside className="sidebar"><button className="brand" onClick={()=>setPage('overview')}><span className="brand-mark"><Headphones size={21}/></span><span>Serverless<span className="brand-sub">MUSIC</span></span></button><div className="nav-caption">工作空间</div><nav>{([{id:'overview',label:'概览',icon:Compass},{id:'sources',label:'音源实验室',icon:Radio},{id:'search',label:'音乐搜索',icon:Search},{id:'import',label:'歌单导入',icon:FolderInput},{id:'evidence',label:'验证记录',icon:FlaskConical}] as const).map(item=><button key={item.id} className={`nav-item ${page===item.id?'active':''}`} onClick={()=>setPage(item.id)}><item.icon size={18}/>{item.label}{item.id==='evidence'&&results.length>0&&<span className="nav-count">{results.length}</span>}</button>)}</nav><div className="sidebar-bottom"><div className="secure"><ShieldCheck size={17}/><span>{identity}</span><span className="status-dot"/></div><p>Phase 3 · 单曲播放试点<br/>音源、歌单与播放器独立运行</p></div></aside>
+ <div className="workspace"><header><div className="breadcrumb">工作空间 <ChevronRight size={13}/> {({overview:'概览',sources:'音源实验室',search:'音乐搜索',import:'歌单导入',evidence:'验证记录'})[page]}</div><div className="header-right"><span className="build-tag">PHASE 3</span><button className="avatar" title="当前验证身份">S</button></div></header><main>
  {error&&<div className="error-banner" role="alert"><AlertCircle size={17}/>{error}<button onClick={()=>setError('')}>关闭</button></div>}
  {page==='overview'&&<><div className="eyebrow"><span/> SERVERLESS MUSIC LAB</div><section className="hero"><div><h1>音乐，自由流动。</h1><p>让歌单跨越平台，让播放回归简单。<br/>从一个安全、轻盈的音源运行时开始。</p><div className="hero-actions"><button className="primary" onClick={playTone} disabled={!source}><Play size={15} fill="currentColor"/>试听自有音频</button><button className="text-button" onClick={()=>void runChecks()} disabled={!source||running}>运行技术验证 <ArrowUpRight size={16}/></button></div></div><div className="record-art" aria-hidden="true"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="record"><div className="record-label"><span>SM</span><small>ORIGINAL TEST AUDIO</small><i/></div></div><div className="record-caption"><span className="tiny-dot"/> PLAY YOUR OWN FREQUENCY</div></div></section>
  <div className="section-heading"><h2>从这里开始</h2><span>三个独立模块，一条完整播放链路</span></div><div className="feature-grid"><button className="feature" onClick={()=>setPage('sources')}><span className="feature-icon violet"><Radio size={20}/></span><span className="feature-number">01</span><h3>隔离运行音源</h3><p>在 Web Worker 内运行 QuickJS，<br/>脚本只通过受限接口访问网络。</p><span className="feature-link">打开音源实验室 <ArrowUpRight size={15}/></span></button><button className="feature" onClick={()=>setPage('import')}><span className="feature-icon amber"><FolderInput size={20}/></span><span className="feature-number">02</span><h3>带上你的歌单</h3><p>导入 JSON 或 CSV，保留原生 ID。<br/>无需提前解析音乐播放地址。</p><span className="feature-link">预览歌单数据 <ArrowUpRight size={15}/></span></button><button className="feature" onClick={()=>void runChecks()} disabled={!source||running}><span className="feature-icon mint"><FlaskConical size={20}/></span><span className="feature-number">03</span><h3>让结果可验证</h3><p>在当前浏览器执行沙箱与 Range 检查。<br/>每一项状态都来自实际运行。</p><span className="feature-link">{running?'正在运行…':'执行浏览器验证'} <ArrowUpRight size={15}/></span></button></div>
@@ -109,7 +123,7 @@ function App(){
   <span className="source-pill">自有测试音源</span><span className="muted">{formatTime(track.duration)}</span>
   <button className="icon-button" aria-label={`播放${track.title}`} onClick={()=>{if(source)playSource(source,track,playMode)}} disabled={!source}><Play size={17}/></button>
  </div>)}</div><div className="gate-note"><ShieldCheck size={18}/><p>技术验证已收尾。独立测试音源已验证播放链路和 Workers CPU 开销。</p><button onClick={()=>setPage('evidence')}>查看进度 <ChevronRight size={14}/></button></div></>}
- {page==='sources'&&<><div className="eyebrow">SOURCE LAB</div><h1 className="page-title">音源实验室</h1><p className="page-intro">脚本执行在独立的 QuickJS 虚拟机中，页面与用户数据不向脚本开放。</p><div className="section-heading"><h2>音源注册表</h2><span>{sources.length} 个测试音源 · 第三方音源尚未接入</span></div>{sources.map(s=><div className="source-detail" key={s.id}><div className="source-top"><span className="feature-icon violet"><Radio size={22}/></span><div><h3>{s.name}</h3><p>v{s.version} · {s.license} · 本项目自行编写</p></div><span className="badge">测试用</span></div><p>{s.authorization}</p><div className="hash">SHA-256 <code>{s.sha256}</code></div><div className="source-footer"><span>local / musicUrl</span><span>{s.allowedHosts.length?s.allowedHosts.map(policy=>policy.host+policy.pathPrefix).join('、'):'网络权限：固定的同源测试端点'}</span></div></div>)}<div className="section-heading"><h2>播放链路</h2></div>
+ {page==='sources'&&<><div className="eyebrow">SOURCE LAB</div><h1 className="page-title">音源实验室</h1><p className="page-intro">脚本执行在独立的 QuickJS 虚拟机中，页面与用户数据不向脚本开放。</p><div className="section-heading"><h2>音源注册表</h2><span>{sources.length} 个音源 · 开放授权单曲试点</span></div>{sources.map(s=><div className="source-detail" key={s.id}><div className="source-top"><span className="feature-icon violet"><Radio size={22}/></span><div><h3>{s.name}</h3><p>v{s.version} · {s.license}</p></div><span className="badge">{s.id===pilotSourceId?'单曲试点':'测试用'}</span></div><p>{s.authorization}{s.id===pilotSourceId&&<> <a href={pilotCredit.work} target="_blank" rel="noreferrer">原曲</a> · <a href={pilotCredit.license} target="_blank" rel="noreferrer">CC BY 4.0</a></>}</p><div className="hash">SHA-256 <code>{s.sha256}</code></div><div className="source-footer"><span>local / musicUrl</span><span>{s.allowedHosts.length?s.allowedHosts.map(policy=>policy.host+policy.pathPrefix).join('、'):'网络权限：固定的同源测试端点'}</span></div></div>)}<div className="section-heading"><h2>播放链路</h2></div>
  <label className="source-picker">试听音源
   <select value={labSourceId} onChange={event=>setLabSourceId(event.target.value)} disabled={!labSources.length}>
    {labSources.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
@@ -126,9 +140,9 @@ function App(){
   <button className="secondary" disabled={!labSource} onClick={()=>{if(labSource)addSource(labSource,true)}}>下一首播放</button>
  </div><div className="sandbox-box"><FlaskConical size={24}/><div><h3>检查沙箱能否可靠退出</h3><p>实际执行无限循环、宿主对象隔离、异步 HTTP 和超时恢复检查。</p></div><button className="secondary" onClick={()=>void runChecks()} disabled={!source||running}>运行验证 <ArrowUpRight size={15}/></button></div></>}
  {page==='search'&&<MusicSearch/>}
- <div hidden={page!=='import'}><PlaylistImport/></div>
- {page==='evidence'&&<><div className="eyebrow">MEASURE, DON'T ASSUME</div><div className="evidence-title"><div><h1 className="page-title">验证记录</h1><p className="page-intro">浏览器检查与云端验收分别记录。耗时为当前设备的墙钟时间。</p></div><button className="primary" onClick={()=>void runChecks()} disabled={!source||running}>{running?<LoaderCircle className="spin" size={16}/>:<RotateCcw size={16}/>} {running?'正在验证':'重新验证'}</button></div><div className="evidence-summary"><div><strong>{passed}<small> / {results.length||'—'}</small></strong><span>浏览器检查通过</span></div><div><strong>达标</strong><span>测试音源 Workers CPU P95</span></div><div><strong>已完成</strong><span>Phase 0 技术验证</span></div></div><div className="section-heading"><h2>当前浏览器</h2><span>{running?'执行中，请保留页面':'结果仅代表本次运行'}</span></div>{results.length===0?<div className="empty-state"><FlaskConical size={34}/><h3>还没有运行记录</h3><p>开始验证后，这里会显示实际结果。</p></div>:<div className="results-list">{results.map((r,i)=><div className="result" key={i}><span className={`result-symbol ${r.status}`}>{r.status==='passed'?<Check size={16}/>:<AlertCircle size={16}/>}</span><div><strong>{r.name}</strong><small>{r.detail}</small></div><code>{Math.round(r.ms)} ms</code></div>)}</div>}<div className="section-heading"><h2>后续验收</h2></div><div className="pending-list"><p><span/>Cloudflare Access：真实身份会话与全站访问保护</p><p><span/>内存：浏览器长期运行与 Workers 长流内存</p><p><span/>真实音源：授权依据、LX 加密兼容及可播放性</p><p><span/>线上歌单：平台端点、分页与部分失败恢复</p></div><p className="hint">Phase 0 已按约定范围收尾。生产验收仍需覆盖以上项目。</p></>}
- <footer>Serverless Music <span>轻盈运行，认真验证。</span><span className="footer-version">PHASE 2 / OPEN DEVELOPMENT</span></footer></main></div>
+ <div hidden={page!=='import'}><PlaylistImport onPlayPilot={pilotSource?playPilot:undefined}/></div>
+ {page==='evidence'&&<><div className="eyebrow">MEASURE, DON'T ASSUME</div><div className="evidence-title"><div><h1 className="page-title">验证记录</h1><p className="page-intro">浏览器检查与云端验收分别记录。耗时为当前设备的墙钟时间。</p></div><button className="primary" onClick={()=>void runChecks()} disabled={!source||running}>{running?<LoaderCircle className="spin" size={16}/>:<RotateCcw size={16}/>} {running?'正在验证':'重新验证'}</button></div><div className="evidence-summary"><div><strong>{passed}<small> / {results.length||'—'}</small></strong><span>浏览器检查通过</span></div><div><strong>达标</strong><span>测试音源 Workers CPU P95</span></div><div><strong>已完成</strong><span>Phase 0 技术验证</span></div></div><div className="section-heading"><h2>当前浏览器</h2><span>{running?'执行中，请保留页面':'结果仅代表本次运行'}</span></div>{results.length===0?<div className="empty-state"><FlaskConical size={34}/><h3>还没有运行记录</h3><p>开始验证后，这里会显示实际结果。</p></div>:<div className="results-list">{results.map((r,i)=><div className="result" key={i}><span className={`result-symbol ${r.status}`}>{r.status==='passed'?<Check size={16}/>:<AlertCircle size={16}/>}</span><div><strong>{r.name}</strong><small>{r.detail}</small></div><code>{Math.round(r.ms)} ms</code></div>)}</div>}<div className="section-heading"><h2>后续验收</h2></div><div className="pending-list"><p><span/>Cloudflare Access：真实身份会话与全站访问保护</p><p><span/>内存：浏览器长期运行与 Workers 长流内存</p><p><span/>真实音源：单曲生产回源与更多 LX 接口的兼容性</p><p><span/>线上歌单：平台端点、分页与部分失败恢复</p></div><p className="hint">Phase 0 已按约定范围收尾。生产验收仍需覆盖以上项目。</p></>}
+ <footer>Serverless Music <span>轻盈运行，认真验证。</span><span className="footer-version">PHASE 3 / OPEN DEVELOPMENT</span></footer></main></div>
  {queueOpen&&<aside className="player-queue" id="player-queue" aria-label="播放队列">
   <div className="queue-heading">
    <h2>播放队列 <small>{engine.queue.length}</small></h2>
@@ -154,7 +168,7 @@ function App(){
  <div className="player-bar">
   <div className="now-playing">
    <span className="mini-cover large"><Music2 size={24}/></span>
-   <div><strong>{engine.track?.title||'还没有开始播放'}</strong><small>{engine.track?.artist||'选择自有测试音频，听一小段旋律'}</small></div>
+   <div><strong>{engine.track?.title||'还没有开始播放'}</strong><small>{engine.track?.artist||'选择自有测试音频，听一小段旋律'}{engine.track?.id.startsWith(pilotSourceId+':')&&<> · <a href={pilotCredit.work} target="_blank" rel="noreferrer">原曲</a> · <a href={pilotCredit.license} target="_blank" rel="noreferrer">CC BY 4.0</a></>}</small></div>
   </div>
   <div className="player-center">
    <div className="player-controls">

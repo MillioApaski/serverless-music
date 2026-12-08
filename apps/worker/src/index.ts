@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { AppError,ManifestSchema,errorBody,type Source } from '../../../packages/core/src/index';
 import { authenticate,type AuthEnv,type Identity } from './auth';
 import { sourceScript,fixtureManifest,toneResponse } from './fixtures';
+import { pilotAudioUrl,pilotSourceId } from '../../../packages/core/src/pilot-track';
 import { testTracks } from '../../../packages/core/src/test-tracks';
 import { httpBridge } from '../../../packages/stream-proxy/src/network';
 import { issueToken,verifyToken } from '../../../packages/stream-proxy/src/token';
@@ -35,7 +36,7 @@ async function sourceById(id:string){if(id==='poc-owned')return fixtureManifest(
 async function rateLimit(c:any){if(c.env.APP_ENV==='local')return;if(!c.env.HTTP_LIMITER)throw new AppError('LIMITER_CONFIGURATION','请求限流尚未配置',503);if(!(await c.env.HTTP_LIMITER.limit({key:c.get('identity').id})).success)throw new AppError('RATE_LIMITED','请求过于频繁',429)}
 const exactFixture=(url:string,origin:string)=>testTracks.find(track=>url===origin+track.audioPath);
 app.get('/api/me',c=>c.json(c.get('identity')));
-app.get('/api/status',c=>c.json({phase:2,completedPhases:[0,1,2],productionReady:false,blockers:['尚未接入获得授权的真实第三方音源','Access 专项验收与长期内存测试延期'],identity:c.get('identity').mode,features:{quickjs:'poc',httpBridge:'poc',range:'poc',playlist:'public-links-batch-json-csv',metadata:'wy-tx'}}));
+app.get('/api/status',c=>c.json({phase:3,completedPhases:[0,1,2],productionReady:false,blockers:['Phase 3 仅接入单曲试点；生产播放与完整 LX 兼容待验收','Access 专项验收与长期内存测试延期'],identity:c.get('identity').mode,features:{quickjs:'poc',httpBridge:'poc',range:'poc',playlist:'public-links-batch-json-csv',metadata:'wy-tx'}}));
 app.get('/api/sources',async c=>c.json({sources:[await fixtureManifest(),...sources]}));
 app.get('/api/fixtures/source.js',c=>c.body(sourceScript,200,{'content-type':'text/javascript; charset=utf-8'}));
 for(const track of testTracks){
@@ -51,12 +52,14 @@ app.post('/api/sources/:id/request',async c=>{
    if(!track||input.method!=='GET'||Object.keys(input.headers).length||input.body)throw new AppError('TARGET_DENIED','测试音源仅允许固定测试端点',403);
    return c.json({statusCode:200,headers:{'content-type':'application/json'},body:JSON.stringify({url:origin+track.audioPath})});
  }
+ if(source.id===pilotSourceId)throw new AppError('TARGET_DENIED','试点音源不开放 HTTP Bridge',403);
  return c.json(await httpBridge(input,source.allowedHosts,c.req.raw.signal));
 });
 const playbackInput=z.object({sourceId:z.string(),url:z.url().max(2048),mode:z.enum(['direct','redirect','proxy']).default('direct')}).strict();
 app.post('/api/playback/session',async c=>{
  await rateLimit(c);const input=playbackInput.parse(await c.req.json());const source=await sourceById(input.sourceId);const origin=new URL(c.req.url).origin;
  if(source.id==='poc-owned'){if(!exactFixture(input.url,origin))throw new AppError('TARGET_DENIED','测试音源地址无效',403)}else authorizeTarget(input.url,'GET',source.allowedHosts);
+ if(source.id===pilotSourceId&&(input.url!==pilotAudioUrl||input.mode!=='proxy'))throw new AppError('TARGET_DENIED','试点仅允许代理播放已授权的单曲',403);
  if(input.mode==='direct')return c.json({mode:'direct',url:input.url});
  const token=await issueToken(c.get('identity').id,input.url,source.id,c.env.STREAM_SECRET);
  return c.json({mode:input.mode,url:`/api/${input.mode==='proxy'?'stream':'redirect'}/${token}`,expiresIn:300});
@@ -68,11 +71,15 @@ app.on(['GET','HEAD'],'/api/stream/:token',async c=>{
   if(!track)throw new AppError('TARGET_DENIED','目标地址无效',403);
   return toneResponse(c.req.raw,track);
  }
- return proxyAudio(c.req.raw,data.url,source.allowedHosts);
+ if(source.id===pilotSourceId&&data.url!==pilotAudioUrl)throw new AppError('TARGET_DENIED','试点音频地址无效',403);
+ const response=await proxyAudio(c.req.raw,data.url,source.allowedHosts);
+ if(source.id===pilotSourceId&&(response.status===200||response.status===206))response.headers.set('content-type','audio/mpeg');
+ return response;
 });
 app.get('/api/redirect/:token',async c=>{
  const data=await verifyToken(c.req.param('token'),c.get('identity').id,c.env.STREAM_SECRET);const source=await sourceById(data.sourceId);
  if(source.id==='poc-owned'){if(!exactFixture(data.url,new URL(c.req.url).origin))throw new AppError('TARGET_DENIED','目标地址无效',403)}else authorizeTarget(data.url,'GET',source.allowedHosts);
+ if(source.id===pilotSourceId)throw new AppError('TARGET_DENIED','试点仅支持代理播放',403);
  return c.redirect(data.url,302);
 });
 app.post('/api/playlists/preview',async c=>c.json(importFile(await c.req.json())));

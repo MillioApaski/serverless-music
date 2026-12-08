@@ -30,5 +30,37 @@
     "checkedAt": null,
     "license": "MIT",
     "authorization": "项目自行生成的测试旋律，由独立测试 Worker 提供。"
+  },
+  {
+    "id": "incompetech-pilot",
+    "name": "Incompetech · 授权试听",
+    "version": "0.1.0",
+    "scriptUrl": "/sources/incompetech-pilot.js",
+    "sha256": "d59e10a41fb563a88a65ace2e826c39a796574635edb16da0a74eb3563050544",
+    "enabled": true,
+    "supportedPlatforms": [
+      "local"
+    ],
+    "supportedQualities": [],
+    "supportedActions": [
+      "musicUrl"
+    ],
+    "allowedHosts": [
+      {
+        "host": "incompetech.com",
+        "pathPrefix": "/music/royalty-free/mp3-royaltyfree/Carefree.mp3",
+        "methods": [
+          "GET",
+          "HEAD"
+        ],
+        "headers": []
+      }
+    ],
+    "priority": 1,
+    "healthStatus": "untested",
+    "updatedAt": "2026-12-08T00:00:00Z",
+    "checkedAt": null,
+    "license": "CC BY 4.0",
+    "authorization": "Carefree — Kevin MacLeod (incompetech.com)，按 CC BY 4.0 播放原始录音。"
   }
 ]
