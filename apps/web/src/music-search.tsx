@@ -1,3 +1,5 @@
+import {collection} from './library';
+import {QueueActions} from './pages';
 import React, { useEffect, useRef, useState } from 'react';
 import { Link2, Music2, Search } from 'lucide-react';
 import type { Track } from '../../../packages/core/src/index';
@@ -15,18 +17,6 @@ const matchLabels: Partial<Record<TrackMatch, string>> = {
   review: '同名同歌手，请核对版本',
 };
 
-function storedLinks(): Record<string, string> {
-  try {
-    const value: unknown = JSON.parse(localStorage.getItem(associationKey) ?? '{}');
-    if (value && typeof value === 'object' && !Array.isArray(value)) {
-      return Object.fromEntries(Object.entries(value).filter(([key, target]) =>
-        /^(wy|tx):/.test(key) && typeof target === 'string' && /^(wy|tx):/.test(target),
-      ));
-    }
-  } catch {}
-  return {};
-}
-
 export function MusicSearch() {
   const [query, setQuery] = useState('');
   const [platform, setPlatform] = useState<PlatformFilter>('all');
@@ -35,7 +25,7 @@ export function MusicSearch() {
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState('');
   const [reference, setReference] = useState<Track>();
-  const [links, setLinks] = useState(storedLinks);
+  const links=collection.value.links;
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
 
@@ -58,7 +48,8 @@ export function MusicSearch() {
       const data = await response.json() as { results?: SearchGroup[]; error?: { message: string } };
       if (controller.signal.aborted) return;
       if (!data.results) throw new Error(data.error?.message ?? '搜索请求失败');
-      setGroups(data.results);
+      const seen=new Set<string>();
+      setGroups(data.results.map(group=>({...group,tracks:group.tracks.filter(t=>!seen.has(t.id)&&seen.add(t.id))})));
     } catch (error) {
       if (!controller.signal.aborted) {
         setMessage(error instanceof Error ? error.message : '搜索请求失败');
@@ -91,7 +82,8 @@ export function MusicSearch() {
       updated[reference.id] = candidate.id;
       updated[candidate.id] = reference.id;
     }
-    setLinks(updated);
+    collection.change({links:updated});
+    if(!location.hostname.match(/^(localhost|127\.0\.0\.1)$/))return;
     try {
       localStorage.setItem(associationKey, JSON.stringify(updated));
     } catch {
@@ -144,6 +136,7 @@ export function MusicSearch() {
             <small>{[track.artists.join(' / '), track.album, duration ? `${Math.floor(duration / 60)}:${String(duration % 60).padStart(2, '0')}` : ''].filter(Boolean).join(' · ')}</small>
             {label && <small>{label}</small>}
           </div>
+          <QueueActions track={track}/>
           {reference
             ? (label || linked) && <button className="secondary" onClick={() => confirm(reference, track)}>{linked ? '取消关联' : '确认关联'}</button>
             : <button className="secondary" onClick={() => compare(track)}>找跨平台版本</button>}

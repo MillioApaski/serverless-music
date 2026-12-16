@@ -1,3 +1,4 @@
+import {transform} from './codecs';
 import { newQuickJSWASMModuleFromVariant, newVariant, type QuickJSWASMModule, type QuickJSContext, type QuickJSRuntime, type QuickJSDeferredPromise } from 'quickjs-emscripten-core';
 import RELEASE_SYNC from '@jitl/quickjs-wasmfile-release-sync';
 import { bootstrap } from './bootstrap';
@@ -33,6 +34,10 @@ export class SourceRuntime {
     this.runtime.setMaxStackSize(this.limits.stackBytes);
     this.runtime.setInterruptHandler(()=>this.closed || Date.now()>this.deadline);
     this.vm=this.runtime.newContext();
+    this.install('__codec',arg=>{
+      if(Date.now()>this.deadline)throw Error('Transform timeout');
+      return this.vm.newString(transform(this.vm.getString(arg)));
+    });
     this.install('__emit', (event,data)=>{ const name=this.vm.getString(event);if(!['inited','result','error'].includes(name))throw new Error('Unsupported host message');const value=this.vm.getString(data);if(value.length>65536)throw new Error('Host message size limit');this.messages.set(name,value);return this.vm.undefined; });
     this.install('__http', (json,idHandle)=>{
       if(++this.count>this.limits.requests) throw new Error('Network request limit exceeded');
@@ -102,7 +107,7 @@ export class SourceRuntime {
       const init=JSON.parse(await instance.waitFor('inited')) as Capabilities;
       if(!init || !init.sources || typeof init.sources!=='object') throw new Error('Invalid source capabilities');
       for(const [platform,capability] of Object.entries(init.sources)){
-        if(!['wy','tx','kg','kw','mg','local'].includes(platform) || capability.type!=='music' || !Array.isArray(capability.actions) || !Array.isArray(capability.qualitys))throw new Error('Invalid source capabilities');
+        if(!['wy','tx','kg','kw','mg','local','qishui'].includes(platform) || capability.type!=='music' || !Array.isArray(capability.actions) || !Array.isArray(capability.qualitys)||![...capability.actions,...capability.qualitys].every(item=>typeof item==='string'))throw new Error('Invalid source capabilities');
       }
       instance.capabilities=init;return instance;
     } catch(error){instance.dispose();throw error}

@@ -33,22 +33,24 @@
   },
   {
     "id": "incompetech-pilot",
-    "name": "Incompetech · 授权试听",
-    "version": "0.1.0",
+    "name": "Incompetech · 同源",
+    "version": "1.0.0",
     "scriptUrl": "/sources/incompetech-pilot.js",
-    "sha256": "d59e10a41fb563a88a65ace2e826c39a796574635edb16da0a74eb3563050544",
+    "sha256": "857ff5dce49ec7dc737f761b8db76434ac2221793ae2bb77b8a9153614b11248",
     "enabled": true,
     "supportedPlatforms": [
       "local"
     ],
-    "supportedQualities": [],
+    "supportedQualities": [
+      "original"
+    ],
     "supportedActions": [
       "musicUrl"
     ],
     "allowedHosts": [
       {
         "host": "incompetech.com",
-        "pathPrefix": "/music/royalty-free/mp3-royaltyfree/Carefree.mp3",
+        "pathPrefix": "/music/royalty-free/mp3-royaltyfree/",
         "methods": [
           "GET",
           "HEAD"
@@ -56,11 +58,79 @@
         "headers": []
       }
     ],
-    "priority": 1,
+    "priority": 20,
     "healthStatus": "untested",
-    "updatedAt": "2026-12-08T00:00:00Z",
+    "updatedAt": "2026-12-16T09:26:25Z",
     "checkedAt": null,
     "license": "CC BY 4.0",
-    "authorization": "Carefree — Kevin MacLeod (incompetech.com)，按 CC BY 4.0 播放原始录音。"
+    "authorization": "Kevin MacLeod (incompetech.com)，原始录音，按曲目署名。"
+  },
+  {
+    "id": "incompetech-direct",
+    "name": "Incompetech · 直连",
+    "version": "1.0.0",
+    "scriptUrl": "/sources/incompetech-pilot.js",
+    "sha256": "857ff5dce49ec7dc737f761b8db76434ac2221793ae2bb77b8a9153614b11248",
+    "enabled": true,
+    "supportedPlatforms": [
+      "local"
+    ],
+    "supportedQualities": [
+      "original"
+    ],
+    "supportedActions": [
+      "musicUrl"
+    ],
+    "allowedHosts": [
+      {
+        "host": "incompetech.com",
+        "pathPrefix": "/music/royalty-free/mp3-royaltyfree/",
+        "methods": [
+          "GET",
+          "HEAD"
+        ],
+        "headers": []
+      }
+    ],
+    "priority": 10,
+    "healthStatus": "untested",
+    "updatedAt": "2026-12-16T09:26:25Z",
+    "checkedAt": null,
+    "license": "CC BY 4.0",
+    "authorization": "Kevin MacLeod (incompetech.com)，原始录音，按曲目署名。"
+  },
+  {
+    "id": "soundhelix",
+    "name": "SoundHelix",
+    "version": "1.0.0",
+    "scriptUrl": "/sources/soundhelix.js",
+    "sha256": "c67907d2f097fac008c870c12f2f6f8f65208ff40da7c547b445d736de15a2bc",
+    "enabled": true,
+    "supportedPlatforms": [
+      "local"
+    ],
+    "supportedQualities": [
+      "192k"
+    ],
+    "supportedActions": [
+      "musicUrl"
+    ],
+    "allowedHosts": [
+      {
+        "host": "www.soundhelix.com",
+        "pathPrefix": "/examples/mp3/",
+        "methods": [
+          "GET",
+          "HEAD"
+        ],
+        "headers": []
+      }
+    ],
+    "priority": 20,
+    "healthStatus": "untested",
+    "updatedAt": "2026-12-16T09:26:25Z",
+    "checkedAt": null,
+    "license": "署名许可",
+    "authorization": "SoundHelix Song 1–7 · T. Schürger / SoundHelix"
   }
 ]

@@ -42,3 +42,8 @@ Proxy 保留上游 Response.body；固定测试旋律由每次最多 8192 字节
 MetadataProvider 将按能力提供 search / getTrack / getAlbum / getArtist / getLyrics / getPlaylist。SourceManager 负责维护版本与权限审核，不能直接将社区脚本集合视为授权音源。D1 作为用户持久化权威，IndexedDB 按已验证身份隔离缓存。上述模块当前仅为后续设计，不存在已启用的占位服务。
 
 保留任务书的完整目标技术栈；Phase 0 试验台使用轻量 CSS 与 React。Zustand、TanStack Query/Virtual、Dexie、Drizzle、PWA 等在对应产品阶段接入，不为显示技术栈而预装空实现。
+
+## 产品路径（2026-12-16）
+授权录音以 ISRC 或本地明确标识关联；相似结果须确认。播放器持有队列快照，未匹配不解析，失败记录独立于收藏、歌单与历史。每条候选最多一次尝试，过期会话允许一次重签；两次失败开始短暂退避。用户选择优先于健康、音质和历史耗时。可用录音只有原始质量，不转码，不用另一版本替补。浏览器手势受限等待手动恢复。
+
+GET/POST /api/library 以 Access subject 归属 D1 资料库；revision 条件更新，operation 判重。IndexedDB 存用户快照和待提交操作、本机进度、注册表与校验后的脚本。快照以 gzip/base64 通过 API 传输；上限压缩后 740000 字节，解压后 24 MiB，超限留在本机并提示备份。冲突要求明确选择版本；备份包括队列进度，不含音频 URL、原始响应或已签名链接。歌词由用户提供，按已明确匹配的录音保存，增强 LRC 用 | 分隔翻译和罗马音，亦支持标准时间格式的 TTML 段落/词。虚拟曲库只绘制可视区周围 16 行。

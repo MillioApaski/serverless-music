@@ -39,3 +39,10 @@ Wrangler 本地完整 Worker 预览：构建后运行 `pnpm worker:dev`。Vite �
 已增加原生rate-limit绑定、生产路由的缺失/放行/拒绝/共享用户额度测试，以及CI生产Wrangler打包检查。无需手工创建KV或D1。用户已在部署后登录复测，确认 HTTP Bridge 通过，全部五项检查通过。
 
 [Cloudflare官方限流绑定文档](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)。
+
+## 产品版本部署（取代早期 PoC 步骤）
+1. Node 24，pnpm 11.25.0。安装锁定依赖。生产保留原 Access、ASSETS、HTTP_LIMITER、STREAM_SECRET 和自定义域；不要在生产设置 DEV_IDENTITY。
+2. 绑定 D1，名称 serverless-music，binding DB；首次部署用 wrangler d1 create serverless-music 返回的数据库 ID 替换 wrangler.jsonc 占位值；已有库只需核对 ID，不要重建。执行 pnpm exec wrangler d1 migrations apply DB --remote。迁移只建表，不删除历史数据。未绑定时网页标记本地待同步，不伪报已同步。
+3. 完整验证后运行 pnpm deploy，前端 dist/client，Worker 源码 apps/worker/src/index.ts 或独立构建 dist/server/index.js。若需回滚，切回之前 Worker 版本和配套静态资源，保留 D1 表。先验证未授权拒绝，再使用本人 Access 登录态测混合歌单和备份同步。
+4. 在默认分支启用 Actions，Check approved music sources 每 4 小时尝试运行；可手动触发。probe 仅读，publish 仅把白名单字段与已审核脚本写入 music-health 分支。仓库需允许该 Job 写入该分支；如 GitHub raw 不能公开读取，前端保留随部署内置的脚本和本机状态。没有部署凭据进入检测任务。
+5. 版本管理：新代码需先人工审核版本、哈希、许可和网络权限，再更新受信注册表。只发布所有样本通过的脚本；失败保留前一版本指针。按源和 SHA 保存，可还原原注册表和相应脚本再部署。运行时拒收未列入本次部署的哈希，阻止数据分支扩大权限。日常健康更新无需部署。

@@ -1,0 +1,58 @@
+name: Check approved music sources
+on:
+  schedule:
+    - cron: '23 */4 * * *'
+  workflow_dispatch:
+permissions: {}
+concurrency: music-source-check
+jobs:
+  probe:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: node --import tsx scripts/check-sources.ts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: measurements
+          path: source-health.json
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: probe
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: measurements
+          path: incoming
+      - name: Validate and publish without touching the deployed app
+        run: |
+          if git show-ref --verify --quiet refs/remotes/origin/music-health; then
+            git worktree add -b music-health feed origin/music-health
+          else
+            git worktree add --orphan -b music-health feed
+          fi
+          node scripts/publish-sources.mjs
+          git -C feed config user.name 'music-health[bot]'
+          git -C feed config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git -C feed add --all
+          git -C feed commit -m 'Publish verified recording probes'
+          git -C feed push origin HEAD:music-health

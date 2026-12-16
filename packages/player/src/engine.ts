@@ -6,14 +6,31 @@ export interface Playable {
 
 export type PlayerState = 'idle' | 'resolving' | 'playing' | 'paused' | 'blocked' | 'error';
 export type PlaybackOrder = 'sequential' | 'shuffle' | 'repeat-all' | 'repeat-one';
-type ResolveAudio = (signal: AbortSignal) => Promise<string>;
+export type ResolveAudio = (signal: AbortSignal) => Promise<string>;
 
 export interface QueueEntry extends Playable {
   resolve: ResolveAudio;
+  candidates?: () => Candidate[];
+}
+export interface Candidate {
+  name: string;
+  resolve: ResolveAudio;
+  success?: () => void;
+  failure?: () => void;
+  ttl?: number;
 }
 
 export class PlayerEngine {
   private generation = 0;
+  private options: Candidate[] = [];
+  private active?: Candidate;
+  private expires = Infinity;
+  private renewed = false;
+  private initialTime = 0;
+  private playedAt = 0;
+  private timer?: ReturnType<typeof setTimeout>;
+  readonly failures = new Set<string>();
+  get sourceName(){return this.active?.name}
   private controller?: AbortController;
   private listeners = new Set<() => void>();
   private entries: QueueEntry[] = [];
@@ -28,9 +45,11 @@ export class PlayerEngine {
 
   constructor(readonly audio: HTMLAudioElement) {
     audio.preload = 'metadata';
-    audio.addEventListener('play', () => {
-      this.state = 'playing';
-      this.emit();
+    audio.addEventListener('timeupdate', () => {
+      if(this.state==='playing' && audio.currentTime>0) this.playedAt=audio.currentTime;
+    });
+    audio.addEventListener('loadedmetadata', () => {
+      if(this.initialTime>0){this.seek(this.initialTime);this.initialTime=0}
     });
     audio.addEventListener('pause', () => {
       if (this.state === 'playing') {
@@ -39,11 +58,10 @@ export class PlayerEngine {
       }
     });
     audio.addEventListener('error', () => {
-      this.state = 'error';
-      this.error = '音频加载失败';
-      this.emit();
+      if(audio.src && this.active && this.state!=='blocked')void this.fail(this.generation,'音频加载失败');
     });
     audio.addEventListener('ended', () => {
+      if(this.state!=='playing' && this.state!=='paused')return;
       if (this.order === 'repeat-one' && this.track) {
         this.seek(0);
         void this.resume();
@@ -95,7 +113,16 @@ export class PlayerEngine {
     this.emit();
   }
 
-  async playQueued(id: string) {
+  replace(entries:QueueEntry[],current?:string,position=0){
+    this.reset();
+    this.entries=[...new Map(entries.map(v=>[v.id,v])).values()];
+    this.nextUp=[];
+    this.track=this.entries.find(v=>v.id===current);
+    if(this.track){this.state='paused';this.initialTime=position}
+    this.emit();
+  }
+
+  async playQueued(id: string, automatic=false) {
     const entry = this.entries.find(item => item.id === id);
     if (!entry) return;
     this.nextUp = this.nextUp.filter(item => item !== id);
@@ -104,6 +131,7 @@ export class PlayerEngine {
       this.shufflePlayed.add(this.track.id);
     }
     this.shufflePlayed.add(id);
+    if(!automatic)this.failures.delete(entry.id);
     await this.select(entry, entry.resolve);
   }
 
@@ -149,33 +177,96 @@ export class PlayerEngine {
     await this.playQueued(candidates[Math.floor(Math.random() * candidates.length)].id);
   }
 
-  async select(track: Playable, resolve: ResolveAudio) {
+  async select(track: Playable, resolve: ResolveAudio, position=0) {
+    const entry=track as QueueEntry;
+    this.track=track;
+    this.playedAt=0;
+    this.initialTime=position;
+    this.options=entry.candidates?.()??[{name:'',resolve}];
+    this.renewed=false;
+    await this.attempt();
+  }
+
+  private async attempt(){
     const generation = ++this.generation;
+    clearTimeout(this.timer);
     this.controller?.abort();
     const controller = new AbortController();
     this.controller = controller;
+    this.state='resolving';
     this.audio.pause();
     this.audio.removeAttribute('src');
     this.audio.load();
-    this.track = track;
-    this.state = 'resolving';
     this.error = '';
+    const option=this.active=this.options.shift();
     this.emit();
+    if(!option)return this.exhausted();
+    this.expires=Infinity;
+    this.timer=setTimeout(()=>void this.fail(generation,'解析或播放超时'),18000);
     try {
-      const url = await resolve(controller.signal);
+      const url=await option.resolve(controller.signal);
       if (generation !== this.generation) return;
-      this.audio.src = url;
-      await this.audio.play();
-      if (generation !== this.generation) return;
-      this.state = 'playing';
-      this.emit();
-      this.updateMediaSession(track);
-    } catch (error) {
-      if (generation !== this.generation) return;
-      this.state = error instanceof DOMException && error.name === 'NotAllowedError' ? 'blocked' : 'error';
-      this.error = String(error);
-      this.emit();
+      if(option.ttl)this.expires=Date.now()+option.ttl;
+      this.audio.src=url;
+      await this.start(generation);
+    }catch(error){
+      await this.fail(generation,String(error));
     }
+  }
+
+  private async start(generation:number){
+    try{
+      await this.audio.play();
+    }catch(e){
+      if(generation!==this.generation)return;
+      if(e instanceof DOMException && e.name==='NotAllowedError'){
+        clearTimeout(this.timer);
+        this.state='blocked'; this.error='浏览器暂停了自动播放，请按播放键继续'; this.emit();
+      }else await this.fail(generation,'音频加载失败');
+      return;
+    }
+    if(generation!==this.generation)return;
+    clearTimeout(this.timer);
+    this.state='playing';this.error='';
+    if(this.track){
+      this.failures.delete(this.track.id);
+      this.active?.success?.();
+      try{this.updateMediaSession(this.track)}catch{/* Partial Media Session support. */}
+    }
+    this.emit();
+  }
+
+  private async fail(generation:number,message:string){
+    if(generation!==this.generation||!this.active)return;
+    if(this.playedAt>0)this.initialTime=this.playedAt;
+    if(!this.renewed&&Date.now()>=this.expires){
+      this.renewed=true;
+      this.options.unshift(this.active);
+    }else this.active.failure?.();
+    if(this.options.length)return this.attempt();
+    this.exhausted(message);
+  }
+
+  private exhausted(message='没有可用音源'){
+    ++this.generation;
+    clearTimeout(this.timer);
+    this.controller?.abort();
+    this.active=undefined;
+    this.state='error';
+    this.audio.pause();
+    if(this.track)this.failures.add(this.track.id);
+    this.error=message;
+    this.emit();
+    const i=this.entries.findIndex(e=>e.id===this.track?.id);
+    if(i<0)return;
+    // A failed item never wraps forever, including repeat-one or shuffle mode.
+    const pool=this.entries.slice(i+1);
+    if(this.order==='repeat-all'||this.order==='shuffle')pool.push(...this.entries.slice(0,i));
+    const next=pool.find(entry=>!this.failures.has(entry.id));
+    const failedGeneration=this.generation;
+    if(next)queueMicrotask(()=>{
+      if(failedGeneration===this.generation)void this.playQueued(next.id,true);
+    });
   }
 
   private updateMediaSession(track: Playable) {
@@ -192,25 +283,23 @@ export class PlayerEngine {
   }
 
   async resume() {
-    if (this.state === 'error' && this.track && this.entries.some(entry => entry.id === this.track?.id)) {
-      await this.playQueued(this.track.id);
+    if(this.state==='resolving'||!this.track)return;
+    if(!this.audio.src||this.state==='error'||Date.now()>=this.expires){
+      const entry=this.entries.find(e=>e.id===this.track?.id);
+      if(entry)await this.select(entry,entry.resolve,this.initialTime||this.playedAt);
       return;
     }
-    const generation = this.generation;
-    try {
-      await this.audio.play();
-      if (generation !== this.generation) return;
-      this.state = 'playing';
-      this.error = '';
-    } catch (error) {
-      if (generation !== this.generation) return;
-      this.state = error instanceof DOMException && error.name === 'NotAllowedError' ? 'blocked' : 'error';
-      this.error = String(error);
-    }
-    this.emit();
+    await this.start(this.generation);
   }
 
   pause() {
+    if(this.state==='resolving'){
+      ++this.generation;
+      clearTimeout(this.timer);
+      this.controller?.abort();
+      this.audio.removeAttribute('src');
+      this.audio.load();
+    }
     this.audio.pause();
     this.state = 'paused';
     this.emit();
@@ -228,6 +317,10 @@ export class PlayerEngine {
 
   reset() {
     ++this.generation;
+    this.active=undefined;
+    this.failures.clear();
+    this.initialTime=this.playedAt=0;
+    clearTimeout(this.timer);
     this.controller?.abort();
     this.audio.pause();
     this.audio.removeAttribute('src');

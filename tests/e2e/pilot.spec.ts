@@ -36,7 +36,7 @@ test('imports the recording, starts playback, and seeks', async ({page, request}
   expect(session.request().postDataJSON()).toEqual({sourceId:pilotSourceId, url:pilotAudioUrl, mode:'proxy'});
   const {url} = await session.json();
   await expect(page.locator('.now-playing').getByText('Carefree')).toBeVisible();
-  await expect(page.getByRole('button', {name:'暂停', exact:true})).toBeVisible();
+  await expect(page.getByRole('button', {name:'暂停', exact:true})).toBeVisible({timeout:live ? 35000 : 5000});
   const progress = page.getByRole('slider', {name:'播放进度'});
   await expect.poll(mediaTime, {timeout:live ? 35000 : 5000}).toBeGreaterThan(0.25);
   if (live) {

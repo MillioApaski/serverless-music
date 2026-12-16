@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronRight, Download, FileJson, Music2, Play } from 'lucide-react';
 import type { Track } from '../../../packages/core/src/index';
-import { pilotCredit, pilotPlaylist, pilotRecording } from '../../../packages/core/src/pilot-track';
+import {PlayAll,SaveList,QueueActions,Credit} from './pages';
+import {code} from './playback';
+import { pilotPlaylist } from '../../../packages/core/src/pilot-track';
 import { importFile } from '../../../packages/playlist/src/import';
 import { exportCsv, importCsv } from '../../../packages/playlist/src/csv';
 import { playlistUrl } from '../../../packages/playlist/src/links';
@@ -21,7 +23,7 @@ const exampleText = JSON.stringify({
   }],
 }, null, 2);
 
-export function PlaylistImport({onPlayPilot}: {onPlayPilot?: (track: Track) => void}) {
+export function PlaylistImport() {
   const [text, setText] = useState('');
   const [filePreview, setFilePreview] = useState<Preview>();
   const [note, setNote] = useState('');
@@ -268,15 +270,14 @@ export function PlaylistImport({onPlayPilot}: {onPlayPilot?: (track: Track) => v
           <button className="secondary" onClick={() => download('json')}><Download size={14}/>导出 JSON</button>
           <button className="secondary" onClick={() => download('csv')}><Download size={14}/>导出 CSV</button>
         </div>
-        <p className="hint">试听试点仅覆盖已匹配的开放授权录音，其他曲目仍可导入、预览和导出。</p>
+        <PlayAll tracks={preview.tracks}/>
+        <SaveList {...preview}/>
         {preview.tracks.slice(page * pageSize, (page + 1) * pageSize).map(track =>
           <div className="preview-track" key={track.id}>
             <Music2 size={19}/>
-            <div><strong>{track.title}</strong><small>{track.artists.join(' / ')}{pilotRecording(track) &&
-              <> · <a href={pilotCredit.work} target="_blank" rel="noreferrer">原曲</a> · <a href={pilotCredit.license} target="_blank" rel="noreferrer">CC BY 4.0</a></>}</small></div>
+            <div><strong>{track.title}</strong><small>{track.artists.join(' / ')}{code(track)&&<Credit id={code(track)!}/>}</small></div>
             <code>{track.identifiers.map(id => `${id.platform}:${id.id}`).join(', ')}</code>
-            {onPlayPilot && pilotRecording(track) && <button className="icon-button" aria-label={`试听 ${track.title}`}
-              onClick={() => onPlayPilot(track)}><Play size={17}/></button>}
+            <QueueActions track={track}/>
           </div>)}
         {totalPages > 1 && <div className="playlist-actions playlist-pagination">
           <button className="secondary" disabled={page === 0} onClick={() => setPage(page - 1)}>上一页</button>

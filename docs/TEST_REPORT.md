@@ -132,3 +132,15 @@ Phase 0 按用户确认的范围收尾。真实音源接入、Access 专项验�
 | 汽水音乐短链 | 服务端游标读取前 605 首，修正末页省略 has_more 后，单独重试末页返回剩余 22 首 |
 
 首次实际探测的汽水抖音收藏同步歌单仅返回部分曲目，系统拒绝将其作为完整导入。浏览器回归用例还覆盖公开主页多选导入、失败后单独重试，以及先成功的歌单仍可查看。
+
+## 2026-12-16 · 产品构建验证（本地 Linux / Node 24.24.0 / Chromium 158）
+
+所有功能和初版用例写完后才开始验证。修正了元数据标识冲突、混合歌单类型、Node JSON 加载和失败队列同步递归；系统 Chromium 启动器无对应二进制，使用独立 Chromium 158.0.8127.0。原站播放验证单独放宽网络等待，并从音轨末尾前 850 ms 播到自然结束，而不是跳到文件外。
+
+- pnpm typecheck、pnpm build、pnpm exec wrangler deploy --dry-run --env="" --outdir artifacts/wrangler 通过。
+- pnpm test：9 个文件，98 项通过。含隔离脚本、字节工具、媒体错误/临时 URL 过期、身份隔离、SQLite 实际执行迁移与并发修改、错误发布回退。Wrangler 本地 D1 迁移 0001_library.sql 和查表成功，非生产数据库。
+- pnpm exec playwright test --workers=2：28 项通过（桌面和 Pixel 7 视口各 14）。常规流程替换上游 MP3，实测导入、签名、跳过、队列终止、异常、搜索、播放、备份与切换主体时锁屏。Pixel 7 视口不是手机实机。
+- node --import tsx scripts/check-sources.ts：9 个抽样均读取到真实音频签名，覆盖两条 Incompetech 路径各三首、SoundHelix 两首和自有测试音频。不是对 1449 条目录逐首在线验证。隔离运行发布脚本验证四份按哈希版本化的文件，部分样本失败保留旧指针，错误哈希拒绝发布。
+- pnpm poc：QuickJS 1,000 次调用，沙箱活跃堆 109638 → 109638 字节，墙钟 P95 约 5.36 ms（模拟网络，不是生产 CPU）。
+- E2E_LIVE_PILOT=1 E2E_LIVE_MIXED=1 pnpm exec playwright test '--grep=mixed list skips|imports the recording'：4/4，通过本地应用访问真实 Incompetech MP3。桌面和移动视口均能导入、开始解码、单曲精确读取 206 / 64 B、混合歌单逐首跳到 60 秒并恢复，跳到尾声后触发自然换曲，最后一首停止，未匹配行未请求凭证。此项加速验证不是从头到尾完整时长播放。
+- 生产 Access 下 2026-12-08 的单曲 v16 试点已实测导入、跳到 2:03、恢复和暂停；不是本版的生产验收。线上实际权限策略、生产 D1 同步、定时工作流执行和本版 Workers CPU P95、长时间内存与 iOS 实机须另行测量。

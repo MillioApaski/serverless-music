@@ -67,3 +67,8 @@ Phase 2 继续沿用已有 normalize 模块。Worker 的元数据客户端独立
 | zod | 4.6.7 | MIT |
 
 未使用的其他基础框架尚未安装：shadcn/ui、Zustand、TanStack Query/Virtual、Dexie、Drizzle、vite-plugin-pwa。对应模块进入实现阶段时，应重新核查当时版本与许可。
+
+## 开放录音清单（2026-12-16 核对）
+- [Incompetech 曲目页](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400037) 对每首展示 “Licensed under Creative Commons: By Attribution 4.0 License”。[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 允许署名后分享原始录音。作者 Kevin MacLeod，原站 incompetech.com，未修改录音。[官方目录](https://incompetech.com/music/royalty-free/pieces.json) 仅抽取 ISRC、曲名、文件名、时长；排除一条存在歧义编码的文件，保留 1,442 条。混合试听依次使用 Carefree (USUAN1400037)、Monkeys Spinning Monkeys (USUAN1400011)、Sneaky Snitch (USUAN1100772)。
+- [SoundHelix 示例页](https://www.soundhelix.com/audio-examples)：“You may use these audio examples in any way you like, but you must give credit to SoundHelix and the artist of the respective song.” 仅选 SoundHelix Song 1–7，全部署名 T. Schürger / SoundHelix。目录数量不表示所有文件在线。
+- 上述授权允许按曲目署名使用/传播原音频，并非给任意 HTTP 代理、无限吞吐或批量镜像的授权。仅允许固定文件、按需播放；同源模式返回原始流，直连或跳转方式使用发布方原链接，不模拟登录。Incompetech 两条路径共享同一个上游，不是两个独立版权方。直连时第三方会看到客户端 IP。授权目录以外不做解析。

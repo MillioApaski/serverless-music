@@ -20,6 +20,11 @@ self.onmessage=async(event:MessageEvent)=>{
        signal.addEventListener('abort',()=>{waiting.delete(id);reject(new Error('Cancelled'));self.postMessage({type:'http-cancel',id})},{once:true});
        self.postMessage({type:'http-request',id,sourceId:manifest.id,request});
      }));
+     for(const [platform,cap] of Object.entries(runtime.capabilities.sources)){
+       if(!manifest.supportedPlatforms.includes(platform as any)||
+         cap.actions.some(action=>!manifest.supportedActions.includes(action))||
+         cap.qualitys.some(q=>!manifest.supportedQualities.includes(q)))throw Error('音源能力超出注册范围');
+     }
      self.postMessage({type:'result',id:message.id,value:runtime.capabilities});
    }else if(message.type==='request'){
      if(!runtime)throw new Error('音源尚未初始化');
