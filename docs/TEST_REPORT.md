@@ -144,3 +144,10 @@ Phase 0 按用户确认的范围收尾。真实音源接入、Access 专项验�
 - pnpm poc：QuickJS 1,000 次调用，沙箱活跃堆 109638 → 109638 字节，墙钟 P95 约 5.36 ms（模拟网络，不是生产 CPU）。
 - E2E_LIVE_PILOT=1 E2E_LIVE_MIXED=1 pnpm exec playwright test '--grep=mixed list skips|imports the recording'：4/4，通过本地应用访问真实 Incompetech MP3。桌面和移动视口均能导入、开始解码、单曲精确读取 206 / 64 B、混合歌单逐首跳到 60 秒并恢复，跳到尾声后触发自然换曲，最后一首停止，未匹配行未请求凭证。此项加速验证不是从头到尾完整时长播放。
 - 生产 Access 下 2026-12-08 的单曲 v16 试点已实测导入、跳到 2:03、恢复和暂停；不是本版的生产验收。线上实际权限策略、生产 D1 同步、定时工作流执行和本版 Workers CPU P95、长时间内存与 iOS 实机须另行测量。
+
+## 生产验收（2026-12-16）
+
+- 实现提交 `a3f7fe3` 的 [GitHub CI](https://github.com/MillioApaski/serverless-music/actions/runs/49771795194) 通过；Cloudflare Worker v17 承接全部流量，未登录首页和身份接口跳转到 Access。
+- 登录后导入四首的混合歌单，三首有授权的录音依次真实解码并播放，未匹配录音跳过，末曲结束后停止。已验证 Carefree 拖到约一分钟后继续播放，以及 SoundHelix 第二来源直连播放。
+- 生产 D1 已迁移。在页面创建临时空歌单，等同步完成后刷新并查到该歌单，再删除并等同步完成；数据库复核无该测试歌单残留。
+- 定时音源巡检工作流已启用；本次验收时尚未看到第一轮定时运行。未测出足够的生产样本来评估 v17 CPU P95，亦未逐首验证目录、真实 iOS 安装或商业曲库播放。
