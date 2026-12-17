@@ -58,6 +58,8 @@ test('imports the recording, starts playback, and seeks', async ({page, request}
 test('an unmatched import does not claim it can play', async ({page}) => {
   await page.goto('/');
   await page.getByRole('button', {name:'歌单导入', exact:true}).click();
+  await page.getByRole('button', {name:'本地文件'}).click();
+  await page.getByText('手动粘贴 JSON',{exact:true}).click();
   await page.getByRole('button', {name:'填入示例'}).click();
   await expect(page.locator('.preview-track')).toHaveCount(1);
   await expect(page.locator('.preview-track').getByRole('button', {name:/试听/})).toHaveCount(0);

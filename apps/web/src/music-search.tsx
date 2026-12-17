@@ -1,7 +1,8 @@
+import {Art,Empty,PageHeading,Select} from './ui';
 import {collection} from './library';
 import {QueueActions} from './pages';
 import React, { useEffect, useRef, useState } from 'react';
-import { Link2, Music2, Search } from 'lucide-react';
+import { Link2, Search } from 'lucide-react';
 import type { Track } from '../../../packages/core/src/index';
 import type { MetadataPlatform } from '../../../packages/playlist/src/providers';
 import { compareTracks, type TrackMatch } from '../../../packages/playlist/src/match';
@@ -92,23 +93,17 @@ export function MusicSearch() {
   }
 
   return <>
-    <h1 className="page-title">音乐搜索</h1>
-    <p className="page-intro">搜索网易云音乐和 QQ 音乐的曲目信息，核对同一录音在不同平台上的版本。</p>
+    <PageHeading tag="FIND MUSIC" title="音乐搜索" description="查找网易云音乐和 QQ 音乐的发行信息，并核对同一录音在不同平台上的版本。"/>
     <form className="metadata-form" onSubmit={event => {
       event.preventDefault();
       if (!query.trim()) return;
       setReference(undefined);
       void run({ query: query.trim(), platform, page: 1 });
     }}>
-      <label className="sr-only" htmlFor="metadata-query">歌曲或歌手</label>
-      <input id="metadata-query" value={query} onChange={event => setQuery(event.target.value)}
-        maxLength={100} placeholder="输入歌曲或歌手"/>
-      <label className="sr-only" htmlFor="metadata-platform">搜索平台</label>
-      <select id="metadata-platform" value={platform} onChange={event => setPlatform(event.target.value as PlatformFilter)}>
-        <option value="all">全部平台</option>
-        <option value="wy">网易云音乐</option>
-        <option value="tx">QQ 音乐</option>
-      </select>
+      <label className="query-field"><Search size={19}/><input id="metadata-query" aria-label="歌曲或歌手" value={query} onChange={event=>setQuery(event.target.value)}
+       maxLength={100} placeholder="输入歌曲或歌手" type="search"/></label>
+      <Select label="搜索平台" value={platform} onChange={value=>setPlatform(value as PlatformFilter)}
+       options={[{value:'all',label:'全部平台'},{value:'wy',label:'网易云音乐'},{value:'tx',label:'QQ 音乐'}]}/>
       <button className="primary" disabled={!query.trim()}><Search size={15}/>搜索</button>
       {pending && <button className="secondary" type="button" onClick={() => {
         request.current?.abort();
@@ -121,7 +116,8 @@ export function MusicSearch() {
       <button className="secondary" onClick={() => setReference(undefined)}>结束对比</button>
     </div>}
     {(pending || message) && <p className="hint" role="status">{pending ? '正在查询平台…' : message}</p>}
-    {groups.map(group => <section key={group.platform}>
+    {!pending&&!submitted&&<Empty title="从一首歌开始" icon={<Search size={24}/>}>试试你喜欢的一首歌。如果只想找可以播放的录音，请用开放曲库。</Empty>}
+    {groups.map(group => <section className="metadata-group" key={group.platform}>
       <div className="section-heading"><h2>{platformNames[group.platform]}</h2></div>
       {group.error && <p role="status" className="hint">{group.error}</p>}
       {!group.error && group.tracks.length === 0 && <p className="hint">这一页没有匹配的曲目。</p>}
@@ -130,16 +126,16 @@ export function MusicSearch() {
         const linked = reference && links[reference.id] === track.id;
         const duration = Math.floor(track.duration ?? 0);
         return <div className="preview-track metadata-track" key={track.id}>
-          <Music2 size={17}/>
+          <Art seed={track.id}/>
           <div>
             <strong>{track.title}</strong>
             <small>{[track.artists.join(' / '), track.album, duration ? `${Math.floor(duration / 60)}:${String(duration % 60).padStart(2, '0')}` : ''].filter(Boolean).join(' · ')}</small>
             {label && <small>{label}</small>}
           </div>
           <QueueActions track={track}/>
-          {reference
+          <div className="metadata-action">{reference
             ? (label || linked) && <button className="secondary" onClick={() => confirm(reference, track)}>{linked ? '取消关联' : '确认关联'}</button>
-            : <button className="secondary" onClick={() => compare(track)}>找跨平台版本</button>}
+            : <button className="secondary" onClick={() => compare(track)}>找跨平台版本</button>}</div>
         </div>;
       })}
     </section>)}

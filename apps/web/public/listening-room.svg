@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" fill="none">
+ <defs>
+  <linearGradient id="bg" x1="22" y1="347" x2="505" y2="34" gradientUnits="userSpaceOnUse"><stop stop-color="#512f3e"/><stop offset="1" stop-color="#a74a44"/></linearGradient>
+  <linearGradient id="d" x1="149" y1="75" x2="399" y2="277" gradientUnits="userSpaceOnUse"><stop stop-color="#ffc77c"/><stop offset="1" stop-color="#dc694c"/></linearGradient>
+  <radialGradient id="vinyl"><stop stop-color="#735064"/><stop offset=".33" stop-color="#41303e"/><stop offset="1" stop-color="#261d2a"/></radialGradient>
+  <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" stroke="#ffd2a5" stroke-opacity=".13"/></pattern>
+  <pattern id="groove" width="7" height="7" patternUnits="userSpaceOnUse"><circle cx="1" cy="2" r=".6" fill="#ffe8bd" fill-opacity=".28"/></pattern>
+  <clipPath id="rectangle"><path d="M0 0h640v360H0z"/></clipPath>
+ </defs>
+ <g clip-path="url(#rectangle)">
+  <path fill="url(#bg)" d="M0 0h640v360H0z"/><path fill="url(#grid)" d="M0 0h640v360H0z"/>
+  <circle cx="259" cy="177" r="122" fill="url(#d)"/>
+  <circle cx="486" cy="189" r="120" fill="url(#vinyl)"/>
+  <g stroke="#d29689" opacity=".39"><circle cx="486" cy="189" r="112"/><circle cx="486" cy="189" r="106"/><circle cx="486" cy="189" r="99"/><circle cx="486" cy="189" r="93"/><circle cx="486" cy="189" r="86"/><circle cx="486" cy="189" r="79"/><circle cx="486" cy="189" r="72"/><circle cx="486" cy="189" r="66"/><circle cx="486" cy="189" r="59"/></g>
+  <circle cx="486" cy="189" r="47" fill="#dc886d"/><circle cx="486" cy="189" r="31" stroke="#42303d" stroke-width="1"/><circle cx="486" cy="189" r="4" fill="#2b2030"/>
+  <g stroke="#ffe5ac" stroke-width="2">
+   <path d="M-24 216C107 216 96 261 168 247c58-11 31-81 91-85 58-4 51 90 120 90" opacity=".8"/>
+   <path d="M-24 226C107 226 104 274 176 260c58-11 31-81 91-85 58-4 51 90 120 90" opacity=".65"/>
+   <path d="M-24 235C107 235 113 287 185 273c58-11 31-81 91-85 58-4 51 90 120 90" opacity=".55"/>
+   <path d="M-24 245C107 245 121 300 193 286c58-11 31-81 91-85 58-4 51 90 120 90" opacity=".45"/>
+   <path d="M-24 255C107 255 130 313 202 299c58-11 31-81 91-85 58-4 51 90 120 90" opacity=".34"/>
+  </g>
+  <path d="M43 44h10m-5-5v10m516 269h10m-5-5v10M81 74h62m-62 9h34m465-37h23m-23 8h31" stroke="#ffe9bf" stroke-width="2"/>
+  <path fill="url(#groove)" opacity=".36" d="M0 0h640v360H0z"/>
+ </g>
+</svg>

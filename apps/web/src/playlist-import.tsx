@@ -1,8 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ChevronRight, Download, FileJson, Music2, Play } from 'lucide-react';
-import type { Track } from '../../../packages/core/src/index';
-import {PlayAll,SaveList,QueueActions,Credit} from './pages';
-import {code} from './playback';
+import { ChevronRight, Download, FileJson, Link2, ListMusic, ClipboardList, ArrowRight } from 'lucide-react';
+import {Art,Empty,FilePick,PageHeading} from './ui';
+import {PlayAll,SaveList,QueueActions,TrackInfo} from './pages';
 import { pilotPlaylist } from '../../../packages/core/src/pilot-track';
 import { importFile } from '../../../packages/playlist/src/import';
 import { exportCsv, importCsv } from '../../../packages/playlist/src/csv';
@@ -24,6 +23,7 @@ const exampleText = JSON.stringify({
 }, null, 2);
 
 export function PlaylistImport() {
+  const [mode,setMode]=useState<'link'|'file'>('link');
   const [text, setText] = useState('');
   const [filePreview, setFilePreview] = useState<Preview>();
   const [note, setNote] = useState('');
@@ -33,6 +33,15 @@ export function PlaylistImport() {
   const batch = usePlaylistBatch();
   const activeJob = batch.jobs[batch.selected];
   const preview = activeJob?.preview ?? filePreview;
+  const previewHeading=useRef<HTMLHeadingElement>(null);
+  const lastPreview=useRef<string|undefined>(undefined);
+  useEffect(()=>{
+   if(!preview?.tracks.length)return;
+   if(lastPreview.current!==preview.name && previewHeading.current?.offsetParent){
+    previewHeading.current.scrollIntoView({block:'start'});
+   }
+   lastPreview.current=preview.name;
+  },[preview?.name,preview?.tracks.length]);
   const [profile, setProfile] = useState<ProfilePage>();
   const [checked, setChecked] = useState<string[]>([]);
   const [profilePending, setProfilePending] = useState(false);
@@ -156,47 +165,32 @@ export function PlaylistImport() {
   const links = [...new Set(link.match(/https?:\/\/[^\s<>"‘’“”【】()（）]+/gi) ?? [link.trim()])].filter(Boolean);
   const totalPages = Math.ceil((preview?.tracks.length ?? 0) / pageSize);
   return <>
-    <h1 className="page-title">歌单导入</h1>
-    <p className="page-intro">导入本地 JSON、CSV 或公开歌单链接，检查曲目和平台标识，再导出校验后的歌单。</p>
-    <div className="import-layout">
-      <section className="import-panel">
-        <div className="section-heading">
-          <h2>本地歌单</h2>
-          <button className="text-button" onClick={() => { setText(exampleText); previewJson(exampleText); }}>填入示例</button>
-        </div>
-        <label htmlFor="playlist-json" className="hint">粘贴含 name、platform 和 tracks 的 JSON</label>
-        <textarea id="playlist-json" value={text} onChange={event => {
-          batch.reset();
-          fileRevision.current++;
-          setText(event.target.value);
-          setFilePreview(undefined);
-          setNote('');
-        }}/>
-        <div className="import-actions">
-          <label className="secondary file-label">
-            <FileJson size={16}/>选择 JSON 或 CSV
-            <input type="file" accept=".json,.csv,application/json,text/csv" onChange={event => {
-              void loadFile(event.currentTarget.files?.[0]);
-              event.currentTarget.value = '';
-            }}/>
-          </label>
-          <button className="primary" onClick={() => previewJson(text)} disabled={!text.trim()}>
-            预览歌单 <ChevronRight size={15}/>
-          </button>
-        </div>
-        <button className="text-button" onClick={() => {
-          const value = JSON.stringify(pilotPlaylist, null, 2);
-          setText(value);
-          previewJson(value);
-        }}>导入授权试听歌单</button>
-        <p role="status" className="hint">{note}</p>
+    <PageHeading tag="IMPORT PLAYLIST" title="歌单导入" description="保留原歌单和平台标识。先预览，再决定要保存、播放还是导出。"
+     actions={<button className="secondary" onClick={()=>{
+      const value=JSON.stringify(pilotPlaylist,null,2);setText(value);setMode('file');previewJson(value);
+     }}><ListMusic size={16}/>导入授权试听歌单</button>}/>
+    <div className="panel import-panel">
+      <div className="segments import-modes" aria-label="导入方式">
+       <button aria-pressed={mode==='link'} onClick={()=>setMode('link')}><Link2 size={16}/>分享链接</button>
+       <button aria-pressed={mode==='file'} onClick={()=>setMode('file')}><FileJson size={16}/>本地文件</button>
+      </div>
+      <section hidden={mode!=='file'} className="import-file">
+        <h2>从文件读取</h2>
+        <p className="hint">选择一个 JSON 或 CSV，最多 8 MiB。文件内容不会上传。</p>
+        <FilePick label="选择 JSON 或 CSV" accept=".json,.csv,application/json,text/csv" onFile={file=>void loadFile(file)}/>
+        <details className="json-editor">
+         <summary>手动粘贴 JSON</summary>
+         <div className="json-editor-head"><label htmlFor="playlist-json" className="hint">JSON 内容</label><button className="text-button" onClick={()=>{setText(exampleText);previewJson(exampleText)}}>填入示例</button></div>
+         <textarea id="playlist-json" placeholder='{"name":"我的歌单","platform":"native","tracks":[]}' value={text} onChange={event=>{
+          batch.reset();fileRevision.current++;setText(event.target.value);setFilePreview(undefined);setNote('');
+         }}/>
+         <button className="secondary" onClick={()=>previewJson(text)} disabled={!text.trim()}>预览歌单 <ChevronRight size={16}/></button>
+        </details>
+        {note&&<p role="status" className="hint">{note}</p>}
       </section>
-      <section className="import-help">
-        <h3>CSV 格式</h3>
-        <p>首行包含 title 和 artist 两列，专辑和时长可用 album 和 duration，时长以秒计。</p>
-        <div className="subtle-line"/>
-        <h3>从分享链接导入</h3>
-        <p>支持网易云、QQ 音乐、酷我、咪咕和汽水的歌单。网易云与 QQ 音乐可从公开主页选歌单。</p>
+      <section hidden={mode!=='link'} className="import-link">
+        <h2>粘贴分享链接</h2>
+        <p className="hint">网易云、QQ 音乐、酷我、咪咕、汽水歌单。一次可粘贴多个链接，支持分享短链。</p>
         <form onSubmit={event => { event.preventDefault(); startImport(links); }}>
           <label className="sr-only" htmlFor="playlist-link">歌单分享链接</label>
           <textarea id="playlist-link" value={link} onChange={event => {
@@ -205,7 +199,7 @@ export function PlaylistImport() {
             setLink(event.target.value);
           }} maxLength={batchLimit * 2048} placeholder="粘贴歌单、短链或公开主页" rows={3}/>
           <div className="playlist-actions">
-            <button className="primary" disabled={!links.length || batch.pending}>导入链接</button>
+            <button className="primary" disabled={!links.length || batch.pending}>导入链接 <ArrowRight size={16}/></button>
             <button className="secondary" type="button" disabled={links.length !== 1 || profilePending || batch.pending}
               onClick={() => void loadProfile()}>查找公开歌单</button>
           </div>
@@ -231,7 +225,7 @@ export function PlaylistImport() {
 
       </section>
     </div>
-    {batch.jobs.length > 0 && <section aria-label="导入进度">
+    {batch.jobs.length > 0 && <section className="import-progress panel" aria-label="导入进度">
       <div className="section-heading"><h2>导入进度</h2><span>已完成 {batch.jobs.length - batch.remaining.length} / {batch.jobs.length} 个歌单</span></div>
       {batch.jobs.length > 1 && <div className="playlist-jobs">
         {batch.jobs.map((job, index) => <button className="secondary" key={job.url}
@@ -250,8 +244,9 @@ export function PlaylistImport() {
           <button className="secondary" onClick={() => { setPage(0); batch.refresh(); }}>重新同步当前歌单</button>}
       </div>
     </section>}
-    {preview && <>
-      <div className="section-heading"><h2>{preview.name}</h2><span>{preview.total} 首原始曲目</span></div>
+    {!preview&&!batch.jobs.length&&<Empty title="导入后在这里预览" icon={<ClipboardList size={24}/>}>核对曲目后保存到收藏库，未匹配的歌曲也会保留。</Empty>}
+    {preview && <section className="preview">
+      <div className="preview-heading"><Art seed={preview.name}/><div><div className="eyebrow">PLAYLIST PREVIEW</div><h2 ref={previewHeading}>{preview.name}</h2><p>{preview.tracks.length} 首已读取 / {preview.total} 首原始曲目</p></div></div>
       {preview.source && <div className="playlist-actions">
         <a className="secondary" href={playlistUrl(preview.source.platform, preview.source.id)} target="_blank" rel="noreferrer">查看原歌单</a>
         {!activeJob && <button className="secondary" onClick={() => {
@@ -266,25 +261,26 @@ export function PlaylistImport() {
           <li key={failure.index}>第 {failure.index + 1} 首 · {failure.message}</li>)}</ol>
       </details>}
       {preview.tracks.length > 0 && <>
-        <div className="playlist-actions">
-          <button className="secondary" onClick={() => download('json')}><Download size={14}/>导出 JSON</button>
-          <button className="secondary" onClick={() => download('csv')}><Download size={14}/>导出 CSV</button>
+        <div className="preview-toolbar">
+          <PlayAll tracks={preview.tracks}/>
+          <div className="playlist-actions">
+            <SaveList {...preview}/>
+            <button className="secondary" onClick={() => download('json')}><Download size={14}/>导出 JSON</button>
+            <button className="secondary" onClick={() => download('csv')}><Download size={14}/>导出 CSV</button>
+          </div>
         </div>
-        <PlayAll tracks={preview.tracks}/>
-        <SaveList {...preview}/>
-        {preview.tracks.slice(page * pageSize, (page + 1) * pageSize).map(track =>
+        <div className="preview-list">{preview.tracks.slice(page*pageSize,(page+1)*pageSize).map(track =>
           <div className="preview-track" key={track.id}>
-            <Music2 size={19}/>
-            <div><strong>{track.title}</strong><small>{track.artists.join(' / ')}{code(track)&&<Credit id={code(track)!}/>}</small></div>
-            <code>{track.identifiers.map(id => `${id.platform}:${id.id}`).join(', ')}</code>
+            <Art seed={track.id}/>
+            <div className="preview-information"><TrackInfo track={track}/><code>{track.identifiers.map(id => `${id.platform}:${id.id}`).join(', ')}</code></div>
             <QueueActions track={track}/>
-          </div>)}
+          </div>)}</div>
         {totalPages > 1 && <div className="playlist-actions playlist-pagination">
           <button className="secondary" disabled={page === 0} onClick={() => setPage(page - 1)}>上一页</button>
           <span className="hint" aria-live="polite">第 {page + 1} / {totalPages} 页</span>
           <button className="secondary" disabled={page + 1 === totalPages} onClick={() => setPage(page + 1)}>下一页</button>
         </div>}
       </>}
-    </>}
+    </section>}
   </>;
 }

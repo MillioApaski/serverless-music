@@ -48,6 +48,8 @@ test('shows transport failure separately from unmatched and continues the queue'
  expect(failures).toBe(2);
 });
 test('retains collections, lyrics, history and paused playback after reload',async({page})=>{
+ const errors:string[]=[];
+ page.on('pageerror',error=>errors.push(error.message));
  await prepare(page);
  const button=(name:string)=>page.getByRole('button',{name,exact:true});
  await button('保存到我的歌单').click();await button('收藏 Carefree').click();
@@ -60,16 +62,18 @@ test('retains collections, lyrics, history and paused playback after reload',asy
  await page.reload();
  await expect(page.locator('.now-playing strong')).toHaveText('Carefree');
  await expect(button('播放')).toBeVisible();
+ await button('我的歌单').click();
  for(const name of ['最近播放','我的收藏']){
-  await button(name).click();
+  await page.getByRole('link',{name,exact:true}).click();
   await expect(page.locator('.library-row strong')).toHaveText('Carefree');
  }
- await button('我的歌单').click();await button('开放授权试听 · 4').click();
+ await button('我的歌单').click();await page.getByRole('button',{name:/开放授权试听.*4 首/}).click();
  await expect(page.locator('.library-row')).toHaveCount(4);
  await button('移除 尚未匹配的录音').click();
  await expect(page.locator('.library-row')).toHaveCount(3);
- await button('开放曲库').click();await expect(page.locator('.library-row')).toHaveCount(16);
+ await button('发现').click();await button('探索曲库').click();await expect(page.locator('.library-row')).toHaveCount(22);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+ expect(errors).toEqual([]);
 });
 test('local backup restores playlists; revalidation hides the previous user',async({page})=>{
  await prepare(page);
@@ -79,13 +83,13 @@ test('local backup restores playlists; revalidation hides the previous user',asy
  await button('导出完整备份').click();
  const path=await (await download).path();
  expect(path).toBeTruthy();
- await button('我的歌单').click();await button('开放授权试听 · 4').click();
+ await button('我的歌单').click();await page.getByRole('button',{name:/开放授权试听.*4 首/}).click();
  page.on('dialog',d=>void d.accept());await button('删除歌单').click();
- await button('设置').click();await page.getByLabel('从备份恢复').setInputFiles(path!);
- await expect(page.getByRole('status')).toContainText('已恢复');
- await button('我的歌单').click();await expect(button('开放授权试听 · 4')).toBeVisible();
+ await button('设置').click();await page.getByLabel('从备份恢复',{exact:true}).setInputFiles(path!);
+ await expect(page.getByRole('status').filter({hasText:'已恢复'})).toBeVisible();
+ await button('我的歌单').click();await expect(page.getByRole('button',{name:/开放授权试听.*4 首/})).toBeVisible();
  await page.route('**/api/me',r=>r.fulfill({json:{mode:'access',id:'another-person'}}));
  await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
  await expect(page.getByText('登录已失效')).toBeVisible();
- await expect(button('开放授权试听 · 4')).toHaveCount(0);
+ await expect(page.getByRole('button',{name:/开放授权试听.*4 首/})).toHaveCount(0);
 });
