@@ -9,7 +9,7 @@ import {PlaylistImport} from './playlist-import';
 import {MusicSearch} from './music-search';
 import './style.css';
 
-import {Disc3,Heart,History,Settings2,Library,Mic2} from 'lucide-react';
+import {Disc3,Settings2,Library,Mic2} from 'lucide-react';
 import {set,get} from 'idb-keyval';
 import {collection as lib,scriptText} from './library';
 import {Catalog,Lists,Lyrics,Preferences,SourceSettings,Credit} from './pages';
@@ -18,14 +18,17 @@ import {catalogSources} from '../../../packages/core/src/pilot-track';
 if('serviceWorker' in navigator&&import.meta.env.PROD) void navigator.serviceWorker.register('/sw.js').catch(()=>{});
 import {PageHeading,Art,Select,Empty} from './ui';
 import {Discover} from './discover';
-import {pageNames,pageUrl,readPage,type Page} from './navigation';
+import {QuickSearch} from './quick-search';
+import {pageNames,pageUrl,readPage,readSearch,type Page} from './navigation';
 import {ArrowLeft,Cloud,AudioLines} from 'lucide-react';
 const navigation=[
  [{id:'overview',icon:Compass},{id:'catalog',icon:Disc3},{id:'search',icon:Search}],
- [{id:'lists',icon:Library},{id:'favorites',icon:Heart},{id:'history',icon:History},{id:'import',icon:FolderInput}],
+ [{id:'lists',icon:Library},{id:'import',icon:FolderInput}],
 ] as const;
 const mobileNavigation=[{id:'overview',icon:Compass,label:'发现'},{id:'search',icon:Search,label:'搜索'},{id:'lists',icon:Library,label:'收藏库'},{id:'import',icon:FolderInput,label:'导入'}] as const;
 const libraryPages=['lists','favorites','history'] as const;
+const inLibrary=(page:Page)=>libraryPages.some(p=>p===page);
+const navLabel=(page:Page)=>page==='lists'?'收藏库':pageNames[page];
 type PlaybackMode='direct'|'redirect'|'proxy';
 type Result={name:string;status:'passed'|'failed';ms:number;detail:string};
 const engine=player();
@@ -36,13 +39,15 @@ async function api(path:string,body?:unknown,signal?:AbortSignal){const response
 const demoScript=`lx.on(lx.EVENT_NAMES.request, async () => 'isolated');lx.send(lx.EVENT_NAMES.inited,{sources:{local:{type:'music',actions:['musicUrl'],qualitys:[]}}});`;
 function App(){
  const [page,show]=useState<Page>(readPage);
+ const [searchQuery,setSearchQuery]=useState(readSearch);
  const content=useRef<HTMLElement>(null);
- function setPage(target:Page){
-  if(page===target){window.scrollTo({top:0});return}
-  history.pushState(null,'',pageUrl(target));show(target);
+ function setPage(target:Page,query?:string){
+  const url=pageUrl(target,query);
+  if(url===(location.hash||'/')){window.scrollTo({top:0});return}
+  history.pushState(null,'',url);show(target);setSearchQuery(readSearch());
  }
  useEffect(()=>{
-  const update=()=>show(readPage());
+  const update=()=>{show(readPage());setSearchQuery(readSearch())};
   window.addEventListener('popstate',update);window.addEventListener('hashchange',update);
   return()=>{window.removeEventListener('popstate',update);window.removeEventListener('hashchange',update)};
  },[]);
@@ -84,16 +89,7 @@ function App(){
   window.scrollTo({top:0});
   if(didMount.current)content.current?.focus({preventScroll:true});
   didMount.current=true;
- },[page]);
- useEffect(()=>{
-  const shortcut=(e:KeyboardEvent)=>{
-   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){
-    e.preventDefault();if(page!=='search'){history.pushState(null,'',pageUrl('search'));show('search')}
-    requestAnimationFrame(()=>document.querySelector<HTMLInputElement>('#metadata-query')?.focus());
-   }
-  };
-  window.addEventListener('keydown',shortcut);return()=>window.removeEventListener('keydown',shortcut);
- },[page]);
+ },[page,searchQuery]);
  useEffect(()=>{
   let expired=false;
   const expire=()=>{expired=true;lock()};
@@ -209,8 +205,8 @@ function App(){
  <aside className="sidebar">
   <button className="brand" aria-label="Serverless Music 首页" onClick={()=>setPage('overview')}><span className="brand-mark"><AudioLines size={22}/></span><span>Serverless<strong>Music</strong></span></button>
   <nav aria-label="主导航">
-   {navigation.map((group,i)=><div className="nav-group" key={i}><div className="nav-caption">{i===0?'浏览':'收藏库'}</div>
-    {group.map(({id,icon:Icon})=><button key={id} className="nav-item" aria-label={pageNames[id]} aria-current={page===id?'page':undefined} onClick={()=>setPage(id)}><Icon size={18}/><span>{pageNames[id]}</span>{id==='lists'&&lib.value.lists.length>0&&<small aria-hidden="true">{lib.value.lists.length}</small>}</button>)}
+   {navigation.map((group,i)=><div className="nav-group" key={i}><div className="nav-caption">{i===0?'浏览':'我的音乐'}</div>
+    {group.map(({id,icon:Icon})=><button key={id} className="nav-item" aria-label={navLabel(id)} aria-current={(id==='lists'?inLibrary(page):page===id)?'page':undefined} onClick={()=>setPage(id)}><Icon size={18}/><span>{navLabel(id)}</span>{id==='lists'&&lib.value.lists.length>0&&<small aria-hidden="true">{lib.value.lists.length}</small>}</button>)}
    </div>)}
   </nav>
   <div className="sidebar-bottom"><div className="nav-caption">偏好</div>
@@ -220,19 +216,19 @@ function App(){
  </aside>
  <div className="workspace"><header className="topbar"><div className="topbar-inner">
   <div className="top-title"><AudioLines size={19} className="mobile-brand"/><span>Serverless Music</span></div>
-  <button className="top-search" aria-label="快捷搜索" onClick={()=>{setPage('search');requestAnimationFrame(()=>document.querySelector<HTMLInputElement>('#metadata-query')?.focus())}}><Search size={17}/><span>搜索歌曲或歌手</span><kbd>Ctrl K</kbd></button>
+  <QuickSearch locationKey={page+'?'+searchQuery} searchAll={query=>setPage('search',query)}/>
   <button className="top-settings icon-button" aria-label="偏好与同步" title="设置" onClick={()=>setPage('settings')}><Settings2 size={20}/></button>
   <button className="mobile-settings icon-button" aria-label="设置" title="设置" onClick={()=>setPage('settings')}><Settings2 size={20}/></button>
  </div></header>
  <nav className="mobile-nav" aria-label="移动主导航">{mobileNavigation.map(({id,icon:Icon,label})=>
-  <button key={id} aria-label={pageNames[id]} aria-current={page===id || (id==='lists'&&(page==='favorites'||page==='history')) || (id==='overview'&&page==='catalog')?'page':undefined} onClick={()=>setPage(id)}><Icon size={21}/><span>{label}</span></button>)}</nav>
+  <button key={id} aria-label={navLabel(id)} aria-current={page===id || (id==='lists'&&inLibrary(page)) || (id==='overview'&&page==='catalog')?'page':undefined} onClick={()=>setPage(id)}><Icon size={21}/><span>{label}</span></button>)}</nav>
  <main id="main-content" tabIndex={-1} ref={content} className={page==='lyrics'?'main now-page':'main'} data-page={page}>
  {offline&&<p role="status">离线 · 更改暂存本机，联网后同步</p>}
  {page==='lyrics'&&<><button className="text-button back-link" onClick={()=>setPage(lastPage)}><ArrowLeft size={16}/>收起歌词</button><Lyrics key={currentCode()}/></>}
  {page==='catalog'&&<Catalog/>}
  {(page==='favorites'||page==='lists'||page==='history')&&<>
   <PageHeading tag="YOUR LIBRARY" title="收藏库" description="你收藏的录音、保存的歌单和播放历史。" actions={<button className="secondary" onClick={()=>setPage('import')}><FolderInput size={16}/>导入歌单</button>}/>
-  <div className="segments library-nav" aria-label="收藏库分类">{libraryPages.map(id=><a key={id} href={pageUrl(id)} aria-current={page===id?'page':undefined} onClick={e=>{e.preventDefault();setPage(id)}}>{pageNames[id]}</a>)}</div>
+  <div className="segments library-nav" role="navigation" aria-label="收藏库分类">{libraryPages.map(id=><a key={id} href={pageUrl(id)} aria-current={page===id?'page':undefined} onClick={e=>{e.preventDefault();setPage(id)}}>{pageNames[id]}</a>)}</div>
   <Lists page={page} browse={()=>setPage('catalog')} importList={()=>setPage('import')}/>
  </>}
  {page==='settings'&&<Preferences sources={sources} logout={()=>void logout()} diagnostics={()=>setPage('sources')}/>}
@@ -259,7 +255,7 @@ function App(){
  <div className="sandbox-box panel"><FlaskConical size={24}/><div><h3>在当前浏览器运行诊断</h3><p>检查无限循环中断、隔离性、异步 HTTP 和 Range。</p></div><div className="playlist-actions">
  <button className="secondary" onClick={playTone} disabled={!source}>试听自有音频</button>
  <button className="secondary" onClick={()=>void runChecks()} disabled={!source||running}>运行技术验证 <ArrowUpRight size={15}/></button></div></div></>}
- {page==='search'&&<MusicSearch/>}
+ {page==='search'&&<MusicSearch key={searchQuery} initialQuery={searchQuery}/>}
  <div hidden={page!=='import'}><PlaylistImport/></div>
  {page==='evidence'&&<>
  <button className="text-button back-link" onClick={()=>setPage('sources')}><ArrowLeft size={16}/>音源实验室</button>

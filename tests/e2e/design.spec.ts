@@ -36,7 +36,8 @@ test('discover puts music first and keeps the same player across navigation',asy
  await expect(page.getByRole('heading',{level:1})).toContainText(/开放录音\s*听单/);
  if(test.info().project.name==='chromium'){
   await page.keyboard.press('Control+k');
-  await expect(page.getByLabel('歌曲或歌手')).toBeFocused();
+  await expect(page.getByRole('combobox',{name:'搜索歌曲或歌手',exact:true})).toBeFocused();
+  await expect(page).not.toHaveURL(/#search/);
  }
 });
 test('settings selector placement, keyboard, cancel and dark/light retention',async({page})=>{
@@ -81,7 +82,7 @@ test('import emphasizes one form and makes the mixed playlist readable',async({p
  await page.locator('.preview-heading').evaluate(node=>node.scrollIntoView({block:'start'}));
  await capture(page,'06-import-preview');
  await button(page,'保存到我的歌单').click();
- await button(page,'我的歌单').click();
+ await button(page,'收藏库').click();
  await expect(page.getByRole('button',{name:/开放授权试听.*4 首/})).toBeVisible();
  await withinViewport(page);
 });

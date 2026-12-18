@@ -56,18 +56,20 @@ test('retains collections, lyrics, history and paused playback after reload',asy
  await button('播放全部').click();
  await expect(button('暂停')).toBeVisible();
  await button('查看歌词').click();
+ await button('歌词选项').click();
+ await page.getByRole('menuitem',{name:'编辑歌词'}).click();
  await page.getByLabel('录音歌词').fill('<tt><body><p begin="0s"><span begin="0s">Hello</span></p></body></tt>');
  await button('保存歌词').click();await expect(page.locator('.lyric-lines')).toContainText('Hello');
  await button('暂停').click();
  await page.reload();
  await expect(page.locator('.now-playing strong')).toHaveText('Carefree');
  await expect(button('播放')).toBeVisible();
- await button('我的歌单').click();
+ await button('收藏库').click();
  for(const name of ['最近播放','我的收藏']){
   await page.getByRole('link',{name,exact:true}).click();
   await expect(page.locator('.library-row strong')).toHaveText('Carefree');
  }
- await button('我的歌单').click();await page.getByRole('button',{name:/开放授权试听.*4 首/}).click();
+ await button('收藏库').click();await page.getByRole('button',{name:/开放授权试听.*4 首/}).click();
  await expect(page.locator('.library-row')).toHaveCount(4);
  await button('移除 尚未匹配的录音').click();
  await expect(page.locator('.library-row')).toHaveCount(3);
@@ -83,11 +85,11 @@ test('local backup restores playlists; revalidation hides the previous user',asy
  await button('导出完整备份').click();
  const path=await (await download).path();
  expect(path).toBeTruthy();
- await button('我的歌单').click();await page.getByRole('button',{name:/开放授权试听.*4 首/}).click();
+ await button('收藏库').click();await page.getByRole('button',{name:/开放授权试听.*4 首/}).click();
  page.on('dialog',d=>void d.accept());await button('删除歌单').click();
  await button('设置').click();await page.getByLabel('从备份恢复',{exact:true}).setInputFiles(path!);
  await expect(page.getByRole('status').filter({hasText:'已恢复'})).toBeVisible();
- await button('我的歌单').click();await expect(page.getByRole('button',{name:/开放授权试听.*4 首/})).toBeVisible();
+ await button('收藏库').click();await expect(page.getByRole('button',{name:/开放授权试听.*4 首/})).toBeVisible();
  await page.route('**/api/me',r=>r.fulfill({json:{mode:'access',id:'another-person'}}));
  await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
  await expect(page.getByText('登录已失效')).toBeVisible();

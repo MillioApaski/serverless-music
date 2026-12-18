@@ -5,6 +5,7 @@ import type {Track,Source} from '../../../packages/core/src/index';
 import {collection as lib,clean,type Playlist} from './library';
 import {engine,play,code,suggested,playList,currentCode,now,queueId,ranking,restoreQueue} from './playback';
 import {parseLyrics} from './lyrics';
+import {LyricOptions} from './lyric-options';
 import {playlistUrl} from '../../../packages/playlist/src/links';
 import {Art,Empty,FilePick,PageHeading,Select} from './ui';
 
@@ -155,7 +156,6 @@ export function Lists({page,browse,importList}:{page:'history'|'favorites'|'list
 
 export function Lyrics(){
  const key=currentCode(),track=now();
- const [draft,setDraft]=useState(lib.value.lyrics[key]??'');
  const offset=lib.value.offsets[key]??0;
  const slow=lib.value.settings.lowPower;
  const lines=useMemo(()=>parseLyrics(lib.value.lyrics[key]??''),[key,lib.value.lyrics[key]]);
@@ -174,19 +174,17 @@ export function Lyrics(){
    <Art seed={track.id}/><div><div className="eyebrow">NOW PLAYING</div><h1>{track.title}</h1>
    <p>{track.artists.join(' / ')}<Credit id={key}/></p></div>
   </div>
-  <div className="lyrics-content"><h2>歌词</h2><div className="lyric-lines" data-empty={!lines.length}>
-  {!lines.length&&<p>没有附带歌词。可在下方添加你有权使用的歌词文件内容。</p>}
+  <div className="lyrics-content">
+   <div className="lyrics-heading"><h2>歌词</h2><LyricOptions recording={key} trackName={track.title}/></div>
+   <div className="lyric-lines" data-empty={!lines.length}>
+    {!lines.length&&<div className="lyric-empty"><Music2 size={23}/><strong>暂无歌词</strong><p>这首录音没有可显示的歌词。</p></div>}
   {lines.map((l,i)=><button key={i} ref={i===index?active:null} className={i===index?'active':''} disabled={l.at<0}
     onClick={()=>engine.seek(Math.max(0,l.at-offset/1000))}>
     {!slow&&l.words.length&&i===index?l.words.map((word,j)=><span key={j} className={word.at<=second?'lit':''}>{word.text}</span>):l.text}
     <small>{l.translation}</small><small>{l.roman}</small>
   </button>)}
   </div>
-  <details open={!lines.length}><summary>编辑歌词与时间偏移</summary>
-   <textarea aria-label="录音歌词" maxLength={180000} rows={6} placeholder="[00:05.00]原文|翻译|罗马音，或粘贴 TTML、普通文本" value={draft} onChange={e=>setDraft(e.target.value)}/>
-   <button className="secondary" onClick={()=>lib.change({lyrics:{...lib.value.lyrics,[key]:draft}})}>保存歌词</button>
-   <label>提前（毫秒）<input className="field" type="number" value={offset} step={100} onChange={e=>lib.change({offsets:{...lib.value.offsets,[key]:Number(e.target.value)}})}/></label>
-  </details></div>
+  </div>
  </section>;
 }
 function Setting({name,detail,children}:{name:string;detail?:string;children:React.ReactNode}){

@@ -18,8 +18,8 @@ const matchLabels: Partial<Record<TrackMatch, string>> = {
   review: '同名同歌手，请核对版本',
 };
 
-export function MusicSearch() {
-  const [query, setQuery] = useState('');
+export function MusicSearch({initialQuery=''}:{initialQuery?:string}) {
+  const [query, setQuery] = useState(initialQuery);
   const [platform, setPlatform] = useState<PlatformFilter>('all');
   const [submitted, setSubmitted] = useState<SearchRequest>();
   const [groups, setGroups] = useState<SearchGroup[]>([]);
@@ -28,7 +28,10 @@ export function MusicSearch() {
   const [reference, setReference] = useState<Track>();
   const links=collection.value.links;
   const request = useRef<AbortController | null>(null);
-  useEffect(() => () => request.current?.abort(), []);
+  useEffect(()=>{
+    if(initialQuery)void run({query:initialQuery,platform:'all',page:1});
+    return()=>request.current?.abort();
+  },[initialQuery]);
 
   async function run(input: SearchRequest) {
     request.current?.abort();

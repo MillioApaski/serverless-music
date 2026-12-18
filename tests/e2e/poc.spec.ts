@@ -113,7 +113,7 @@ test('music search asks before saving a cross-platform match and excludes differ
     });
   });
   await page.getByRole('button', { name: '音乐搜索', exact: true }).click();
-  await page.getByLabel('歌曲或歌手').fill('初夏');
+  await page.getByLabel('歌曲或歌手',{exact:true}).fill('初夏');
   await page.getByRole('button', { name: '搜索', exact: true }).click();
   await page.getByRole('button', { name: '找跨平台版本', exact: true }).click();
   await expect(page.getByText('初夏 (Live)', { exact: true })).toBeVisible();
